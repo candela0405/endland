@@ -1,0 +1,1202 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ENDLAND -2D action-</title>
+  <script src="https://aframe.io/releases/1.7.0/aframe.min.js"></script>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0c101a; font-family: system-ui, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif; }
+    #hud {
+      position: fixed; z-index: 10; top: 14px; left: 14px;
+      padding: 10px 14px; color: #f3f5fa; background: rgba(8,12,22,.78);
+      border: 1px solid rgba(190,210,255,.25); border-radius: 8px;
+      font-size: 13px; line-height: 1.7; pointer-events: none;
+    }
+    #key-badge {
+      display: inline-block; margin-top: 4px; padding: 2px 8px;
+      border-radius: 4px; font-size: 12px; font-weight: 700;
+      background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.25);
+    }
+    #key-badge.silver { color: #e2e8f0; border-color: #94a3b8; background: rgba(148,163,184,.2); }
+    #key-badge.copper { color: #f6ad55; border-color: #c05621; background: rgba(192,86,33,.25); }
+    #key-badge.gold   { color: #fef08a; border-color: #eab308; background: rgba(234,179,8,.25); }
+
+    #camera-btn {
+      position: fixed; z-index: 25; left: 14px; bottom: 14px;
+      padding: 10px 16px; cursor: pointer;
+      color: #f8fafc; background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.55); border-radius: 8px;
+      font-size: 13px; font-weight: 600; font-family: inherit;
+      box-shadow: 0 6px 18px rgba(0,0,0,.45);
+      transition: background .15s, border-color .15s;
+    }
+    #camera-btn:hover { background: rgba(30, 41, 59, 0.96); border-color: #cbd5e1; }
+
+    #banner-container {
+      position: fixed; z-index: 20; top: 16px; right: 16px;
+      display: flex; flex-direction: column; gap: 10px;
+      pointer-events: none; width: min(260px, 32vw);
+    }
+    .banner-toast {
+      width: 100%; border-radius: 6px; overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0,0,0,.6);
+      border: 1px solid rgba(255,255,255,.2);
+      background: #0a0e17;
+      opacity: 0; transform: translateX(40px);
+      animation: bannerIn 0.45s cubic-bezier(.2,.8,.2,1) forwards;
+    }
+    .banner-toast img { display: block; width: 100%; height: auto; }
+    @keyframes bannerIn {
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    #story-panel {
+      position: fixed; z-index: 15; left: 50%; bottom: 20px; transform: translateX(-50%);
+      width: min(680px, 92vw); padding: 18px 22px;
+      color: #f1f5f9; background: rgba(8, 12, 22, 0.88);
+      border: 1px solid rgba(190, 210, 255, 0.35); border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(0,0,0,.65);
+      display: none; font-size: 15px; line-height: 1.8;
+    }
+    #story-text { white-space: pre-line; margin-bottom: 14px; }
+    #story-choices { display: flex; flex-direction: column; gap: 8px; }
+    .choice-btn {
+      text-align: left; padding: 10px 14px; cursor: pointer;
+      color: #e2e8f0; background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.4); border-radius: 6px;
+      font-size: 14px; font-family: inherit; transition: background .15s, border-color .15s;
+    }
+    .choice-btn:hover { background: rgba(51, 65, 85, 0.95); border-color: #cbd5e1; }
+
+    #pain-flash {
+      position: fixed; inset: 0; z-index: 12; pointer-events: none;
+      background: rgba(180, 20, 35, 0); transition: background 0.15s ease;
+    }
+    #blackout {
+      position: fixed; inset: 0; z-index: 18; display: none; place-items: center;
+      color: #e2e8f0; background: rgba(4, 6, 12, 0.92); text-align: center;
+      font-size: clamp(20px, 3.2vw, 30px); font-weight: 600; padding: 20px;
+    }
+    #blackout small { display: block; margin-top: 14px; font-size: 14px; font-weight: 400; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <strong id="hud-mode">OBSERVER MODE（客観視点・自由移動）</strong><br>
+    <span id="hud-controls">移動：WASD / 矢印 上昇：Space 下降：Shift 視点：右クリックしながらマウス移動</span><br>
+    視点切替：<strong>C</strong> キー  リスタート：R<br>
+    所持鍵：<span id="key-badge">なし</span>
+  </div>
+
+  <button id="camera-btn">視点切替：ロボット視点に入る (C)</button>
+
+  <div id="banner-container"></div>
+  <div id="pain-flash"></div>
+
+  <div id="story-panel">
+    <div id="story-text"></div>
+    <div id="story-choices"></div>
+  </div>
+
+  <div id="blackout">
+    <div id="blackout-title"></div>
+    <small>Rキーで最初からやり直す</small>
+  </div>
+
+  <a-scene
+    background="color: #0c101a"
+    renderer="antialias: true; colorManagement: true"
+    game-controller
+  >
+    <a-assets>
+      <img id="backgroundFar" src="assets/background_far.png">
+      <img id="backgroundMid" src="assets/background_mid.png">
+      <img id="run0" src="assets/run_0.png">
+      <img id="run1" src="assets/run_1.png">
+      <img id="run2" src="assets/run_2.png">
+      <img id="run3" src="assets/run_3.png">
+      <img id="run4" src="assets/run_4.png">
+      <img id="run5" src="assets/run_5.png">
+      <img id="run6" src="assets/run_6.png">
+      <img id="jumpFrame" src="assets/jump.png">
+      <img id="fallFrame" src="assets/fall.png">
+      <img id="idle0" src="assets/idle_0.png">
+      <img id="idle1" src="assets/idle_1.png">
+      <img id="idle2" src="assets/idle_2.png">
+      <img id="idle3" src="assets/idle_3.png">
+      <img id="idle4" src="assets/idle_4.png">
+      <img id="idle5" src="assets/idle_5.png">
+      <img id="idle6" src="assets/idle_6.png">
+      <img id="idle7" src="assets/idle_7.png">
+      <img id="cat001" src="assets/cat001.png">
+      <img id="cat002" src="assets/cat002.png">
+      <img id="cat003" src="assets/cat003.png">
+      <img id="cat004" src="assets/cat004.png">
+      <img id="cat005" src="assets/cat005.png">
+      <img id="banner001" src="assets/banner001.png">
+      <img id="banner002" src="assets/banner002.png">
+      <img id="banner003" src="assets/banner003.png">
+      <img id="banner004" src="assets/banner004.png">
+      <img id="banner005" src="assets/banner005.png">
+      <img id="banner006" src="assets/banner006.png">
+      <img id="banner007" src="assets/banner007.png">
+      <img id="banner008" src="assets/banner008.png">
+      <img id="banner009" src="assets/banner009.png">
+    </a-assets>
+
+    <a-entity light="type: ambient; intensity: 0.95; color: #b8c7ea"></a-entity>
+    <a-entity light="type: directional; intensity: 1.1; color: #ffffff" position="-4 10 10"></a-entity>
+    <a-entity light="type: point; intensity: 1.4; distance: 26; color: #7fa6ff" position="0 4.2 5"></a-entity>
+
+    <a-plane position="0 -2.1 2" rotation="-90 0 0" width="56" height="52"
+             color="#111622" material="roughness: 0.95"></a-plane>
+    <a-box position="0 -1.9 -4.5" width="22" height="0.38" depth="12"
+           color="#1b2029" material="roughness: 0.88"></a-box>
+
+    <a-entity id="player-robot" position="0 -1.9 10.5" rotation="0 180 0">
+      <a-box position="0 0.55 0" width="2.5" height="1.1" depth="2.2"
+             color="#1e2430" material="roughness: 0.88"></a-box>
+
+      <a-entity id="robot-head" position="0 3.0 0">
+        <a-box width="2.2" height="3.2" depth="1.65"
+               color="#556070" material="roughness: 0.55; metalness: 0.35"></a-box>
+        <a-box position="0 1.62 0" width="2.0" height="0.12" depth="1.48"
+               color="#64748b" material="roughness: 0.45; metalness: 0.4"></a-box>
+        <a-box position="0 -1.62 0" width="1.95" height="0.10" depth="1.42"
+               color="#3b4454" material="roughness: 0.6; metalness: 0.35"></a-box>
+
+        <a-entity position="-0.55 1.95 0" rotation="-12 0 0">
+          <a-cylinder radius="0.12" height="0.45" color="#334155" material="metalness: 0.6"></a-cylinder>
+          <a-cylinder position="0 0.68 0" radius="0.28" height="1.1"
+                      color="#64748b" material="roughness: 0.42; metalness: 0.38"></a-cylinder>
+          <a-cylinder position="0 0.25 0" radius="0.295" height="0.12"
+                      color="#334155" material="metalness: 0.5"></a-cylinder>
+        </a-entity>
+        <a-entity position="0.55 1.95 0" rotation="-12 0 0">
+          <a-cylinder radius="0.12" height="0.45" color="#334155" material="metalness: 0.6"></a-cylinder>
+          <a-cylinder position="0 0.68 0" radius="0.28" height="1.1"
+                      color="#64748b" material="roughness: 0.42; metalness: 0.38"></a-cylinder>
+          <a-cylinder position="0 0.25 0" radius="0.295" height="0.12"
+                      color="#334155" material="metalness: 0.5"></a-cylinder>
+        </a-entity>
+
+        <a-entity position="0 0.55 0.84">
+          <a-torus radius="0.56" radius-tubular="0.09" color="#334155" material="metalness: 0.55"></a-torus>
+          <a-torus radius="0.40" radius-tubular="0.045" position="0 0 0.04" color="#94a3b8" material="metalness: 0.7"></a-torus>
+          <a-cylinder radius="0.38" height="0.12" rotation="90 0 0" position="0 0 0.02"
+                      color="#090c10" material="roughness: 0.1; metalness: 0.8"></a-cylinder>
+          <a-circle radius="0.14" position="0 0 0.09" color="#bae6fd"
+                    material="emissive: #38bdf8; emissiveIntensity: 1.3; shader: flat"></a-circle>
+        </a-entity>
+        <a-torus position="0.56 -0.35 0.84" radius="0.18" radius-tubular="0.035"
+                 color="#334155" material="metalness: 0.5"></a-torus>
+        <a-circle position="0.56 -0.35 0.86" radius="0.14" color="#0f172a"
+                  material="emissive: #0284c7; emissiveIntensity: 0.55"></a-circle>
+
+        <a-box position="0 -0.05 -0.84" width="1.25" height="1.95" depth="0.10"
+               color="#475569" material="roughness: 0.5; metalness: 0.3"></a-box>
+        <a-box position="0 -0.05 -0.90" width="1.05" height="1.65" depth="0.04"
+               color="#384152" material="roughness: 0.6; metalness: 0.25"></a-box>
+        <a-torus position="-0.38 -0.68 -0.93" radius="0.13" radius-tubular="0.025"
+                 color="#1e293b"></a-torus>
+        <a-circle position="-0.38 -0.68 -0.94" radius="0.10" color="#38bdf8"
+                  rotation="0 180 0"
+                  material="emissive: #0284c7; emissiveIntensity: 0.9"></a-circle>
+        <a-box position="-1.16 0.55 -0.55" width="0.14" height="2.1" depth="0.55"
+               color="#475569" material="metalness: 0.35"></a-box>
+        <a-box position="1.16 0.55 -0.55" width="0.14" height="2.1" depth="0.55"
+               color="#475569" material="metalness: 0.35"></a-box>
+
+        <a-entity id="robot-arms" position="0 0.15 0">
+          <a-cylinder position="-1.12 0 0.15" radius="0.26" height="0.26" rotation="0 0 90"
+                      color="#334155" material="metalness: 0.55"></a-cylinder>
+          <a-sphere position="-1.24 0 0.15" radius="0.19"
+                    color="#475569" material="metalness: 0.45"></a-sphere>
+          <a-cylinder position="-1.30 -0.19 0.385" radius="0.13" height="0.62" rotation="-50 -14 0"
+                      color="#64748b" material="roughness: 0.45; metalness: 0.35"></a-cylinder>
+          <a-sphere position="-1.36 -0.38 0.62" radius="0.17"
+                    color="#334155" material="metalness: 0.55"></a-sphere>
+          <a-cylinder position="-1.04 -0.34 0.90" radius="0.12" height="0.86" rotation="84.7 48.8 0"
+                      color="#64748b" material="roughness: 0.45; metalness: 0.35"></a-cylinder>
+          <a-sphere position="-0.72 -0.30 1.18" radius="0.145"
+                    color="#334155" material="metalness: 0.45"></a-sphere>
+
+          <a-cylinder position="1.12 0 0.15" radius="0.26" height="0.26" rotation="0 0 90"
+                      color="#334155" material="metalness: 0.55"></a-cylinder>
+          <a-sphere position="1.24 0 0.15" radius="0.19"
+                    color="#475569" material="metalness: 0.45"></a-sphere>
+          <a-cylinder position="1.30 -0.19 0.385" radius="0.13" height="0.62" rotation="-50 14 0"
+                      color="#64748b" material="roughness: 0.45; metalness: 0.35"></a-cylinder>
+          <a-sphere position="1.36 -0.38 0.62" radius="0.17"
+                    color="#334155" material="metalness: 0.55"></a-sphere>
+          <a-cylinder position="1.04 -0.34 0.90" radius="0.12" height="0.86" rotation="84.7 -48.8 0"
+                      color="#64748b" material="roughness: 0.45; metalness: 0.35"></a-cylinder>
+          <a-sphere position="0.72 -0.30 1.18" radius="0.145"
+                    color="#334155" material="metalness: 0.45"></a-sphere>
+
+          <a-box position="0 -0.30 1.18" width="1.45" height="0.22" depth="0.50"
+                 color="#1f2937" material="roughness: 0.5"></a-box>
+          <a-sphere position="-0.32 -0.17 1.18" radius="0.08" color="#ef4444"
+                    material="emissive: #b91c1c; emissiveIntensity: 0.65"></a-sphere>
+          <a-sphere position="0.32 -0.17 1.18" radius="0.08" color="#22c55e"
+                    material="emissive: #15803d; emissiveIntensity: 0.65"></a-sphere>
+        </a-entity>
+      </a-entity>
+
+      <a-entity position="-0.68 0.9 0">
+        <a-cylinder radius="0.26" height="0.24" position="0 0.42 0" rotation="0 0 90" color="#334155"></a-cylinder>
+        <a-box width="0.56" height="0.72" depth="0.62" color="#475569" material="metalness: 0.35"></a-box>
+        <a-box position="0 -0.48 0.15" width="0.62" height="0.22" depth="0.92" color="#1e293b"></a-box>
+      </a-entity>
+      <a-entity position="0.68 0.9 0">
+        <a-cylinder radius="0.26" height="0.24" position="0 0.42 0" rotation="0 0 90" color="#334155"></a-cylinder>
+        <a-box width="0.56" height="0.72" depth="0.62" color="#475569" material="metalness: 0.35"></a-box>
+        <a-box position="0 -0.48 0.15" width="0.62" height="0.22" depth="0.92" color="#1e293b"></a-box>
+      </a-entity>
+    </a-entity>
+
+    <a-entity id="crt-television" position="0 3.65 0">
+      <a-box position="0 0 -2.1" width="17.2" height="10.3" depth="3.2"
+             color="#454b52" material="roughness: .72; metalness: .18"></a-box>
+      <a-box position="0 0 -5.1" width="15.0" height="8.9" depth="3.2"
+             color="#363c43" material="roughness: .78; metalness: .14"></a-box>
+      <a-box position="0 -0.1 -8.0" width="10.8" height="6.8" depth="2.8"
+             color="#282d33" material="roughness: .85"></a-box>
+      <a-box position="0 -0.1 -9.45" width="9.8" height="5.8" depth="0.18"
+             color="#1c2026" material="roughness: .9"></a-box>
+      <a-box position="0 1.4 -9.56" width="7.2" height="0.18" depth="0.08" color="#101318"></a-box>
+      <a-box position="0 0.9 -9.56" width="7.2" height="0.18" depth="0.08" color="#101318"></a-box>
+      <a-box position="0 0.4 -9.56" width="7.2" height="0.18" depth="0.08" color="#101318"></a-box>
+      <a-box position="0 -0.1 -9.56" width="7.2" height="0.18" depth="0.08" color="#101318"></a-box>
+      <a-box position="0 -0.6 -9.56" width="7.2" height="0.18" depth="0.08" color="#101318"></a-box>
+
+      <a-box position="0 -4.85 -1.8" width="15.6" height=".42" depth="3.6"
+             color="#252a30"></a-box>
+      <a-box position="0 4.85 -1.8" width="15.6" height=".42" depth="3.6"
+             color="#252a30"></a-box>
+
+      <a-box position="0 3.76 .02" width="13.75" height=".43" depth=".42"
+             color="#15191e" material="roughness: .38; metalness: .12"></a-box>
+      <a-box position="0 -3.76 .02" width="13.75" height=".43" depth=".42"
+             color="#15191e" material="roughness: .38; metalness: .12"></a-box>
+      <a-box position="-6.66 0 .02" width=".43" height="7.95" depth=".42"
+             color="#15191e" material="roughness: .38; metalness: .12"></a-box>
+      <a-box position="6.66 0 .02" width=".43" height="7.95" depth=".42"
+             color="#15191e" material="roughness: .38; metalness: .12"></a-box>
+
+      <a-box position="0 3.58 .245" width="13.25" height=".28" depth=".16" color="#050709"></a-box>
+      <a-box position="0 -3.58 .245" width="13.25" height=".28" depth=".16" color="#050709"></a-box>
+      <a-box position="-6.49 0 .245" width=".28" height="7.15" depth=".16" color="#050709"></a-box>
+      <a-box position="6.49 0 .245" width=".28" height="7.15" depth=".16" color="#050709"></a-box>
+
+      <a-box position="0 3.77 .34" width="12.85" height=".22" depth=".12" color="#090c10"></a-box>
+      <a-box position="0 -3.77 .34" width="12.85" height=".22" depth=".12" color="#090c10"></a-box>
+      <a-box position="-6.42 0 .34" width=".22" height="7.35" depth=".12" color="#090c10"></a-box>
+      <a-box position="6.42 0 .34" width=".22" height="7.35" depth=".12" color="#090c10"></a-box>
+
+      <a-sphere position="0 0 .48" radius="1"
+                scale="6.34 3.52 .16"
+                material="color: #d8e7ff; shader: standard; transparent: true; opacity: .06;
+                         roughness: .12; metalness: .12; side: double; depthWrite: false"></a-sphere>
+      <a-plane position="0 0 .455" width="12.55" height="6.95"
+               material="color: #101a2b; shader: flat; transparent: true; opacity: .06;
+                         side: double; depthWrite: false"></a-plane>
+
+      <a-box position="7.25 .65 .12" width="1.65" height="5.35" depth=".34"
+             color="#383f46" material="roughness: .65; metalness: .16"></a-box>
+      <a-cylinder position="7.22 2.65 .38" radius=".48" height=".18"
+                  rotation="90 0 0" color="#11161b"
+                  material="roughness: .42; metalness: .35"></a-cylinder>
+      <a-cylinder position="7.22 2.65 .49" radius=".34" height=".12"
+                  rotation="90 0 0" color="#777f86"
+                  material="roughness: .35; metalness: .55"></a-cylinder>
+      <a-cylinder position="7.22 2.65 .57" radius=".12" height=".10"
+                  rotation="90 0 0" color="#20262c"></a-cylinder>
+      <a-cylinder position="7.22 1.55 .39" radius=".25" height=".16"
+                  rotation="90 0 0" color="#11161b"
+                  material="roughness: .3; metalness: .4"></a-cylinder>
+      <a-cylinder position="7.22 1.55 .49" radius=".16" height=".10"
+                  rotation="90 0 0" color="#aeb5bb"
+                  material="roughness: .3; metalness: .5"></a-cylinder>
+      <a-box position="7.22 -1.55 .36" width="1.12" height="2.65" depth=".12"
+             color="#171c21" material="roughness: .8"></a-box>
+      <a-box position="7.22 -1.55 .44" width=".92" height="2.38" depth=".035"
+             color="#252c33"></a-box>
+      <a-cylinder position="6.88 -2.48 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.10 -2.48 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.32 -2.48 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.54 -2.48 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="6.88 -2.17 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.10 -2.17 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.32 -2.17 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.54 -2.17 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="6.88 -1.86 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.10 -1.86 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.32 -1.86 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.54 -1.86 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="6.88 -1.55 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.10 -1.55 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.32 -1.55 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.54 -1.55 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="6.88 -1.24 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.10 -1.24 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.32 -1.24 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.54 -1.24 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="6.88 -0.93 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.10 -0.93 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.32 -0.93 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.54 -0.93 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="6.88 -0.62 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.10 -0.62 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.32 -0.62 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+      <a-cylinder position="7.54 -0.62 .49" radius=".045" height=".035" rotation="90 0 0" color="#090c0f"></a-cylinder>
+
+      <a-sphere position="6.78 -3.15 .43" radius=".075"
+                color="#d6b56c" material="emissive: #b78b35; emissiveIntensity: .45"></a-sphere>
+
+      <a-box position="0 -5.12 -4.2" width="10.2" height=".36" depth="6.8" color="#20262c"></a-box>
+      <a-box position="-5.2 -5.42 -2.2" width="1.25" height=".48" depth="2.2" rotation="0 0 -8" color="#252b31"></a-box>
+      <a-box position="5.2 -5.42 -2.2" width="1.25" height=".48" depth="2.2" rotation="0 0 8" color="#252b31"></a-box>
+      <a-box position="0 -5.30 -7.2" width="10.2" height=".28" depth="1.2" color="#171c21"></a-box>
+    </a-entity>
+
+    <a-plane id="far-background"
+             position="0 3.65 -0.42"
+             width="13.50" height="7.05"
+             material="src: #backgroundFar; shader: flat; transparent: true; side: double; depthWrite: false"></a-plane>
+
+    <a-plane id="mid-background"
+             position="0 2.75 -0.34"
+             width="13.50" height="5.55"
+             material="src: #backgroundMid;
+                  shader: standard;
+                  color: #ffffff;
+                  transparent: true;
+                  alphaTest: 0.015;
+                  side: double;
+                  depthWrite: false;
+                  roughness: 1;
+                  metalness: 0"></a-plane>
+                  
+    <a-entity id="stage-container"></a-entity>
+
+    <a-plane id="cat-cage"
+             position="-4.1 0.98 0.10"
+             width="1.05" height="1.05"
+             material="src: #cat001; transparent: true; alphaTest: 0.01; side: double; shader: standard; roughness: 1; metalness: 0"></a-plane>
+
+    <a-entity id="gold-key-icon" position="-4.1 1.85 0.12">
+      <a-circle radius=".18" color="#facc15"
+                material="emissive: #ca8a04; emissiveIntensity: .65; side: double"></a-circle>
+      <a-torus radius=".18" radius-tubular=".022" color="#fef08a"
+               material="emissive: #eab308; emissiveIntensity: .85"></a-torus>
+      <a-circle radius=".055" color="#090c10" position="0 0.035 0.008"
+                material="shader: flat"></a-circle>
+      <a-box width=".055" height=".10" depth=".01" color="#090c10" position="0 -0.04 0.008"
+             material="shader: flat"></a-box>
+    </a-entity>
+
+    <a-entity id="goal-group" position="5.05 5.65 0.02">
+      <a-cylinder id="goal-disc" radius=".36" height=".10"
+                  rotation="90 0 0" color="#cbd5e1"
+                  material="emissive: #64748b; emissiveIntensity: .8"></a-cylinder>
+      <a-torus id="goal-ring" radius=".46" radius-tubular=".038"
+               color="#f8fafc" material="emissive: #94a3b8; emissiveIntensity: .7"></a-torus>
+    </a-entity>
+
+    <a-entity id="player" position="-5.2 1.10 .15">
+      <a-plane id="player-sprite" width=".96" height="1.10"
+               material="src: #run0; transparent: true; alphaTest: 0.01; side: double; shader: standard; roughness: 1; metalness: 0"
+               position="0 0 0.02"></a-plane>
+    </a-entity>
+
+    <a-entity id="main-camera" camera
+              position="11.5 6.8 18.5"
+              rotation="-8 28 0"
+              look-controls="enabled: false"
+              wasd-controls="enabled: false"
+              fov="48"></a-entity>
+  </a-scene>
+
+  <script>
+    (function () {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256; canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 4) {
+        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        ctx.fillRect(0, y, 256, 1);
+      }
+      const grad = ctx.createRadialGradient(128, 128, 65, 128, 128, 180);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.20)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+      const texture = new THREE.CanvasTexture(canvas);
+      const overlay = document.createElement('a-plane');
+      overlay.setAttribute('id', 'crt-scanlines');
+      overlay.setAttribute('position', '0 3.65 0.39');
+      overlay.setAttribute('width', '12.55');
+      overlay.setAttribute('height', '6.95');
+      overlay.setAttribute('material', {
+        src: texture, transparent: true, opacity: 0.72,
+        shader: 'flat', depthWrite: false, side: 'double'
+      });
+      document.querySelector('a-scene').appendChild(overlay);
+    })();
+
+    AFRAME.registerComponent('game-controller', {
+      init: function () {
+        this.cameraEl = document.querySelector('#main-camera');
+        this.robotEl = document.querySelector('#player-robot');
+        this.robotHeadEl = document.querySelector('#robot-head');
+        this.robotArmsEl = document.querySelector('#robot-arms');
+        this.cameraBtnEl = document.querySelector('#camera-btn');
+        this.hudModeEl = document.querySelector('#hud-mode');
+        this.hudControlsEl = document.querySelector('#hud-controls');
+
+        this.playerEl = document.querySelector('#player');
+        this.spriteEl = document.querySelector('#player-sprite');
+        this.catEl = document.querySelector('#cat-cage');
+        this.goldKeyEl = document.querySelector('#gold-key-icon');
+        this.goalGroupEl = document.querySelector('#goal-group');
+        this.goalDiscEl = document.querySelector('#goal-disc');
+        this.goalRingEl = document.querySelector('#goal-ring');
+        this.keyBadgeEl = document.querySelector('#key-badge');
+        this.bannerContainerEl = document.querySelector('#banner-container');
+        this.storyPanelEl = document.querySelector('#story-panel');
+        this.storyTextEl = document.querySelector('#story-text');
+        this.storyChoicesEl = document.querySelector('#story-choices');
+        this.painFlashEl = document.querySelector('#pain-flash');
+        this.blackoutEl = document.querySelector('#blackout');
+        this.blackoutTitleEl = document.querySelector('#blackout-title');
+        this.stageContainer = document.querySelector('#stage-container');
+
+        this.bgmAudio = new Audio('assets/bgm001.mp3');
+        this.bgmAudio.loop = true;
+        this.bgmAudio.volume = 0.10;
+        this.jumpAudio = new Audio('assets/jump001.mp3');
+        this.jumpAudio.volume = 0.15;
+        this.runAudio = new Audio('assets/run001.mp3');
+        this.runAudio.loop = true;
+        this.runAudio.volume = 1.0;
+        this.damageAudio = new Audio('assets/damage001.mp3');
+        this.damageAudio.volume = 0.35;
+        this.bannerAudio = new Audio('assets/banner001.mp3');
+        this.bannerAudio.volume = 0.55;
+        this.goalAudio = new Audio('assets/goal001.mp3');
+        this.goalAudio.volume = 0.04;
+        this.audioStarted = false;
+
+        this.startBgm = () => {
+          if (this.audioStarted) return;
+          this.audioStarted = true;
+          this.bgmAudio.play().catch(() => {
+            this.audioStarted = false;
+          });
+        };
+
+        this.stopRunAudio = () => {
+          if (!this.runAudio.paused) {
+            this.runAudio.pause();
+            this.runAudio.currentTime = 0;
+          }
+        };
+
+        this.isRobotView = false;
+        this.camLerp = 0;
+        this.freeCamPos = { x: 11.5, y: 6.8, z: 18.5 };
+        this.robotCamPos = { x: 0, y: 3.65, z: 11.2 };
+        this.moveSpeed3D = 10.5;
+        this.forwardVec = new THREE.Vector3();
+        this.rightVec = new THREE.Vector3();
+        this.upVec = new THREE.Vector3(0, 1, 0);
+
+        this.camYaw = THREE.MathUtils.degToRad(28);
+        this.camPitch = THREE.MathUtils.degToRad(-8);
+        this.mouseSensitivity = 0.004;
+        this.isRightDragging = false;
+        this.lastMouseX = 0;
+        this.lastMouseY = 0;
+
+        this.deathCount = 0;
+        this.idleTime = 0;
+        this.resetIdle = () => { this.idleTime = 0; };
+
+        this.onContextMenu = (e) => {
+          if (!this.isRobotView) e.preventDefault();
+        };
+        this.onMouseDown = (e) => {
+          this.resetIdle();
+          this.startBgm();
+          if (!this.isRobotView && e.button === 2) {
+            this.isRightDragging = true;
+            this.lastMouseX = e.clientX;
+            this.lastMouseY = e.clientY;
+          }
+        };
+        this.onMouseUp = (e) => {
+          if (e.button === 2) this.isRightDragging = false;
+        };
+        this.onMouseMove = (e) => {
+          this.resetIdle();
+          if (this.isRobotView || !this.isRightDragging) return;
+          const dx = e.clientX - this.lastMouseX;
+          const dy = e.clientY - this.lastMouseY;
+          this.lastMouseX = e.clientX;
+          this.lastMouseY = e.clientY;
+          this.camYaw -= dx * this.mouseSensitivity;
+          this.camPitch -= dy * this.mouseSensitivity;
+          this.camPitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, this.camPitch));
+        };
+
+        window.addEventListener('contextmenu', this.onContextMenu);
+        window.addEventListener('mousedown', this.onMouseDown);
+        window.addEventListener('mouseup', this.onMouseUp);
+        window.addEventListener('mousemove', this.onMouseMove);
+
+        this.platforms = [
+          { id: 'p0', x: -4.2, top: 0.55, width: 3.4, height: 0.36, color: '#252c38', cap: '#5a6982' },
+          { id: 'p1', x: -0.2, top: 0.55, width: 2.2, height: 0.36, color: '#252c38', cap: '#5a6982' },
+          { id: 'p2', x: 3.3,  top: 0.85, width: 1.4, height: 0.24, color: '#2b3342', cap: '#6a7a94' },
+          { id: 'p3', x: 5.05, top: 1.85, width: 1.2, height: 0.24, color: '#2b3342', cap: '#6a7a94' },
+          {
+            id: 'p_move_x', x: 2.2, top: 2.85, width: 1.5, height: 0.22,
+            color: '#344055', cap: '#8aa0c2',
+            moveAxis: 'x', baseX: 2.0, range: 1.35, speed: 1.65, phase: 0
+          },
+          { id: 'p4', x: -1.6, top: 3.55, width: 2.0, height: 0.24, color: '#2b3342', cap: '#6a7a94' },
+          { id: 'p5', x: -4.4, top: 4.35, width: 1.3, height: 0.24, color: '#2b3342', cap: '#6a7a94' },
+          {
+            id: 'p_move_y', x: -1.9, top: 4.95, width: 1.3, height: 0.22,
+            color: '#344055', cap: '#8aa0c2',
+            moveAxis: 'y', baseTop: 4.85, range: 0.72, speed: 1.9, phase: 1.1
+          },
+          { id: 'p6', x: 1.0,  top: 5.25, width: 1.1, height: 0.22, color: '#2b3342', cap: '#6a7a94' },
+          { id: 'p7', x: 3.1,  top: 4.95, width: 1.1, height: 0.22, color: '#2b3342', cap: '#6a7a94' },
+          { id: 'p_goal', x: 5.05, top: 4.95, width: 1.3, height: 0.24, color: '#2b3342', cap: '#9fb2d1' }
+        ];
+
+        this.hazards = [
+          { x: -0.2, bottom: 0.55, width: 0.75, height: 0.18 },
+          { x: -1.6, bottom: 3.55, width: 0.65, height: 0.18 },
+          { x: -3.1, bottom: 0.55, width: 0.45, height: 0.18 }
+        ];
+
+        this.buildStageMeshes();
+
+        this.keys = {};
+        this.x = -5.2;
+        this.bottom = 0.55;
+        this.vy = 0;
+        this.speed = 4.35;
+        this.jumpSpeed = 7.4;
+        this.gravity = 18;
+        this.playerWidth = .56;
+        this.playerHeight = .78;
+        this.grounded = true;
+        this.groundPlatform = this.platforms[0];
+        this.paused = false;
+        this.ended = false;
+
+        this.animTimer = 0;
+        this.runFrame = 0;
+        this.idleFrame = 0;
+        this.facing = 1;
+        this.currentAnim = '';
+        this.animationInterval = 0.12;
+
+        this.catTimer = 0;
+        this.catFrame = 0;
+        this.catFrames = ['cat001', 'cat002', 'cat003', 'cat004', 'cat005'];
+
+        this.unlockedBanners = new Set();
+        this.keyState = 'none';
+        this.lastStepX = -5.2;
+        this.elapsed = 0;
+
+        this.onKeyDown = (e) => {
+          this.resetIdle();
+          this.startBgm();
+          this.keys[e.code] = true;
+          if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
+          if (e.code === 'KeyR') this.reset();
+          if (e.code === 'KeyC') this.toggleCameraView();
+        };
+        this.onKeyUp = (e) => { this.keys[e.code] = false; };
+        window.addEventListener('keydown', this.onKeyDown);
+        window.addEventListener('keyup', this.onKeyUp);
+        this.cameraBtnEl.addEventListener('click', () => {
+          this.resetIdle();
+          this.startBgm();
+          this.toggleCameraView();
+        });
+
+        this.unlockBanner('banner001');
+        this.updateKeyAndGoalVisuals();
+        this.updateCameraUI();
+        this.showIntro();
+        this.updatePlayer();
+      },
+
+      toggleCameraView: function () {
+        this.setRobotView(!this.isRobotView);
+      },
+
+      setRobotView: function (flag) {
+        if (this.isRobotView === flag) return;
+        this.isRobotView = flag;
+        this.isRightDragging = false;
+        if (this.isRobotView) {
+          this.cameraEl.setAttribute('rotation', { x: 0, y: 0, z: 0 });
+        } else {
+          this.stopRunAudio();
+        }
+        this.updateCameraUI();
+      },
+
+      updateCameraUI: function () {
+        if (this.isRobotView) {
+          this.cameraBtnEl.textContent = '視点切替：客観視点に戻る (C)';
+          this.hudModeEl.textContent = 'ROBOT VIEW（2Dゲーム操作中）';
+          this.hudControlsEl.textContent = '移動：A / D または ← / →  ジャンプ：Space / W / ↑';
+        } else {
+          this.cameraBtnEl.textContent = '視点切替：ロボット視点に入る (C)';
+          this.hudModeEl.textContent = 'OBSERVER MODE（客観視点・自由移動）';
+          this.hudControlsEl.textContent = '移動：WASD / 矢印 上昇：Space 下降：Shift 視点：右クリックしながらマウス移動';
+        }
+      },
+
+      buildStageMeshes: function () {
+        this.stageContainer.innerHTML = '';
+        for (const p of this.platforms) {
+          const group = document.createElement('a-entity');
+          const centerY = p.top - p.height / 2;
+          group.setAttribute('position', { x: p.x, y: centerY, z: 0 });
+
+          const body = document.createElement('a-box');
+          body.setAttribute('position', '0 0 -0.05');
+          body.setAttribute('width', p.width);
+          body.setAttribute('height', p.height);
+          body.setAttribute('depth', '0.18');
+          body.setAttribute('color', p.color);
+          body.setAttribute('material', 'roughness: 1; metalness: 0; shader: standard');
+          group.appendChild(body);
+
+          const cap = document.createElement('a-plane');
+          cap.setAttribute('position', `0 ${p.height / 2 - 0.025} 0.045`);
+          cap.setAttribute('width', p.width);
+          cap.setAttribute('height', '0.05');
+          cap.setAttribute('color', p.cap);
+          cap.setAttribute('material', 'shader: flat');
+          group.appendChild(cap);
+
+          this.stageContainer.appendChild(group);
+          p.el = group;
+        }
+
+        for (const h of this.hazards) {
+          const box = document.createElement('a-box');
+          box.setAttribute('position', { x: h.x, y: h.bottom + h.height / 2, z: 0.02 });
+          box.setAttribute('width', h.width);
+          box.setAttribute('height', h.height);
+          box.setAttribute('depth', '0.14');
+          box.setAttribute('color', '#c84b58');
+          box.setAttribute('material', 'emissive: #6a131f; emissiveIntensity: .65; roughness: 1');
+          this.stageContainer.appendChild(box);
+        }
+      },
+
+      remove: function () {
+        this.stopRunAudio();
+        this.bgmAudio.pause();
+        window.removeEventListener('keydown', this.onKeyDown);
+        window.removeEventListener('keyup', this.onKeyUp);
+        window.removeEventListener('contextmenu', this.onContextMenu);
+        window.removeEventListener('mousedown', this.onMouseDown);
+        window.removeEventListener('mouseup', this.onMouseUp);
+        window.removeEventListener('mousemove', this.onMouseMove);
+      },
+
+      unlockBanner: function (bannerId) {
+        if (this.unlockedBanners.has(bannerId)) return;
+        this.unlockedBanners.add(bannerId);
+        if (this.audioStarted) {
+          this.bannerAudio.currentTime = 0;
+          this.bannerAudio.play().catch(() => {});
+        }
+        const toast = document.createElement('div');
+        toast.className = 'banner-toast';
+        const img = document.createElement('img');
+        img.src = `assets/${bannerId}.png`;
+        img.alt = bannerId;
+        toast.appendChild(img);
+        this.bannerContainerEl.appendChild(toast);
+      },
+
+      triggerPain: function () {
+        this.painFlashEl.style.background = 'rgba(180, 20, 35, 0.36)';
+        setTimeout(() => {
+          this.painFlashEl.style.background = 'rgba(180, 20, 35, 0)';
+        }, 160);
+      },
+
+      registerDeath: function () {
+        this.stopRunAudio();
+        this.damageAudio.currentTime = 0;
+        this.damageAudio.play().catch(() => {});
+        this.deathCount++;
+        if (this.deathCount >= 10) {
+          this.unlockBanner('banner008');
+        }
+        this.triggerPain();
+        this.returnToStart();
+      },
+
+      updateKeyAndGoalVisuals: function () {
+        this.keyBadgeEl.className = '';
+        if (this.keyState === 'none') {
+          this.keyBadgeEl.textContent = 'なし';
+          this.goalGroupEl.setAttribute('visible', 'true');
+          this.goalDiscEl.setAttribute('color', '#cbd5e1');
+          this.goalDiscEl.setAttribute('material', 'emissive: #64748b; emissiveIntensity: .8');
+          this.goalRingEl.setAttribute('color', '#f8fafc');
+          this.goalRingEl.setAttribute('material', 'emissive: #94a3b8; emissiveIntensity: .7');
+        } else if (this.keyState === 'silver') {
+          this.keyBadgeEl.textContent = '銀の鍵';
+          this.keyBadgeEl.classList.add('silver');
+          this.goalGroupEl.setAttribute('visible', 'true');
+          this.goalDiscEl.setAttribute('color', '#d97706');
+          this.goalDiscEl.setAttribute('material', 'emissive: #92400e; emissiveIntensity: .8');
+          this.goalRingEl.setAttribute('color', '#fdba74');
+          this.goalRingEl.setAttribute('material', 'emissive: #c2410c; emissiveIntensity: .7');
+        } else if (this.keyState === 'copper') {
+          this.keyBadgeEl.textContent = '銅の鍵';
+          this.keyBadgeEl.classList.add('copper');
+          this.goalGroupEl.setAttribute('visible', 'true');
+          this.goalDiscEl.setAttribute('color', '#facc15');
+          this.goalDiscEl.setAttribute('material', 'emissive: #ca8a04; emissiveIntensity: .85');
+          this.goalRingEl.setAttribute('color', '#fef08a');
+          this.goalRingEl.setAttribute('material', 'emissive: #eab308; emissiveIntensity: .8');
+        } else if (this.keyState === 'gold') {
+          this.keyBadgeEl.textContent = '金の鍵';
+          this.keyBadgeEl.classList.add('gold');
+          this.goalGroupEl.setAttribute('visible', 'false');
+        }
+      },
+
+      returnToStart: function () {
+        this.x = -5.2;
+        this.bottom = 0.55;
+        this.vy = 0;
+        this.grounded = true;
+        this.groundPlatform = this.platforms[0];
+        this.lastStepX = -5.2;
+        this.updatePlayer();
+      },
+
+      showStory: function (text, choices) {
+        this.stopRunAudio();
+        this.paused = true;
+        this.storyTextEl.textContent = text;
+        this.storyChoicesEl.innerHTML = '';
+        choices.forEach((ch) => {
+          const btn = document.createElement('button');
+          btn.className = 'choice-btn';
+          btn.textContent = '▶ ' + ch.label;
+          btn.addEventListener('click', () => {
+            this.resetIdle();
+            this.startBgm();
+            ch.action();
+          });
+          this.storyChoicesEl.appendChild(btn);
+        });
+        this.storyPanelEl.style.display = 'block';
+      },
+
+      hideStory: function () {
+        this.storyPanelEl.style.display = 'none';
+        this.paused = false;
+      },
+
+      showIntro: function () {
+        this.showStory(
+          '最初は、僕と一匹の猫がいた。\n檻に入った一匹の猫は、\n僕が進むと必ず、苦しんだ。',
+          [
+            {
+              label: '猫の鍵を開けようとする',
+              action: () => {
+                this.unlockBanner('banner002');
+                this.triggerPain();
+                this.showStory(
+                  '猫の鍵を開けようとしたが、あかない。\nその猫の上に金の鍵穴があった。',
+                  [{
+                    label: 'ロボットの視点に入ってプレイする',
+                    action: () => { this.setRobotView(true); this.hideStory(); }
+                  }]
+                );
+              }
+            },
+            {
+              label: 'ロボットの視点に入ってそのまま進む',
+              action: () => { this.setRobotView(true); this.hideStory(); }
+            }
+          ]
+        );
+      },
+
+      endGame: function (titleText, bannerId) {
+        this.stopRunAudio();
+        this.ended = true;
+        this.paused = true;
+        this.storyPanelEl.style.display = 'none';
+        this.setRobotView(false);
+        if (bannerId) this.unlockBanner(bannerId);
+        this.blackoutTitleEl.textContent = titleText;
+        this.blackoutEl.style.display = 'grid';
+      },
+
+      handleGoalReached: function () {
+        this.stopRunAudio();
+        this.goalAudio.currentTime = 0;
+        this.goalAudio.play().catch(() => {});
+        if (this.keyState === 'none') {
+          this.keyState = 'silver';
+          this.updateKeyAndGoalVisuals();
+          this.showStory(
+            'ゴールをすると、銀の鍵がもらえた。',
+            [
+              {
+                label: 'その銀の鍵を持ったまま戻る。',
+                action: () => {
+                  this.returnToStart();
+                  this.triggerPain();
+                  this.showStory(
+                    '銀の鍵を使っても猫を外に出すことはできない。\n金の鍵が必要なようだ。\n\n僕はあの猫を二度も苦しませた。',
+                    [
+                      {
+                        label: 'もう一度ゴールへ向かう（銅の鍵を得る）',
+                        action: () => this.hideStory()
+                      },
+                      {
+                        label: 'この世界から離れる。',
+                        action: () => this.endGame('WUSS -臆病者-', 'banner004')
+                      }
+                    ]
+                  );
+                }
+              },
+              {
+                label: 'この世界から離れる。',
+                action: () => this.endGame('ラショナリズム', 'banner003')
+              }
+            ]
+          );
+        } else if (this.keyState === 'silver') {
+          this.keyState = 'copper';
+          this.updateKeyAndGoalVisuals();
+          this.showStory(
+            'もう一度ゴールにたどり着くと、銀の鍵は銅の鍵になった。',
+            [
+              {
+                label: 'その銅の鍵を持ったまま戻る。',
+                action: () => {
+                  this.returnToStart();
+                  this.triggerPain();
+                  this.unlockBanner('banner005');
+                  this.showStory(
+                    '銅の鍵を使ったが、檻は開かなかった。\n当たり前だ。何をしているんだ。\n\n僕はあの猫を三度も苦しませた。',
+                    [
+                      {
+                        label: 'もう一度ゴールへ向かう（金の鍵を得る）',
+                        action: () => this.hideStory()
+                      },
+                      {
+                        label: 'この世界から離れる。',
+                        action: () => this.endGame('WUSS -臆病者-', 'banner004')
+                      }
+                    ]
+                  );
+                }
+              },
+              {
+                label: 'この世界から離れる。',
+                action: () => this.endGame('WUSS -臆病者-', 'banner004')
+              }
+            ]
+          );
+        } else if (this.keyState === 'copper') {
+          this.keyState = 'gold';
+          this.updateKeyAndGoalVisuals();
+          this.showStory(
+            '三度目のゴールで、ようやく金の鍵を手に入れた。',
+            [
+              {
+                label: '金の鍵を持ったまま、猫のもとへ戻る。',
+                action: () => {
+                  this.returnToStart();
+                  this.catEl.setAttribute('visible', 'false');
+                  this.goldKeyEl.setAttribute('visible', 'false');
+                  this.showStory(
+                    '猫を助けることができた。',
+                    [
+                      {
+                        label: '拾う',
+                        action: () => this.endGame('HERO -反倫理的存在-', 'banner006')
+                      },
+                      {
+                        label: '捨てる',
+                        action: () => this.endGame('VILLAIN -最悪-', 'banner007')
+                      }
+                    ]
+                  );
+                }
+              }
+            ]
+          );
+        }
+      },
+
+      reset: function () {
+        this.stopRunAudio();
+        this.x = -5.2;
+        this.bottom = 0.55;
+        this.vy = 0;
+        this.grounded = true;
+        this.groundPlatform = this.platforms[0];
+        this.paused = false;
+        this.ended = false;
+        this.keyState = 'none';
+        this.lastStepX = -5.2;
+        this.idleTime = 0;
+        this.updateKeyAndGoalVisuals();
+        this.catEl.setAttribute('visible', 'true');
+        this.goldKeyEl.setAttribute('visible', 'true');
+        this.blackoutEl.style.display = 'none';
+        this.setRobotView(false);
+        this.animTimer = 0;
+        this.runFrame = 0;
+        this.idleFrame = 0;
+        this.facing = 1;
+        this.setAnimation('idle', 0);
+        this.updatePlayer();
+        this.unlockBanner('banner001');
+        this.showIntro();
+      },
+
+      updatePlayer: function () {
+        this.playerEl.setAttribute('position', {
+          x: this.x, y: this.bottom + .5, z: .15
+        });
+      },
+
+      setAnimation: function (name, frame) {
+        let key;
+        if (name === 'run') key = 'run' + frame;
+        else if (name === 'idle') key = 'idle' + frame;
+        else if (name === 'jump') key = 'jumpFrame';
+        else key = 'fallFrame';
+
+        if (this.currentAnim !== key) {
+          this.spriteEl.setAttribute('material', 'src', '#' + key);
+          this.currentAnim = key;
+        }
+        this.spriteEl.setAttribute('scale', { x: this.facing, y: 1, z: 1 });
+      },
+
+      tick: function (time, delta) {
+        const dt = Math.min(delta / 1000, .033);
+        if (!dt) return;
+
+        this.elapsed += dt;
+
+        if (!this.ended) {
+          this.idleTime += dt;
+          if (this.idleTime >= 120) {
+            this.unlockBanner('banner009');
+          }
+        }
+
+        if (!this.isRobotView) {
+          this.cameraEl.object3D.rotation.order = 'YXZ';
+          this.cameraEl.object3D.rotation.y = this.camYaw;
+          this.cameraEl.object3D.rotation.x = this.camPitch;
+          this.cameraEl.object3D.rotation.z = 0;
+
+          this.cameraEl.object3D.getWorldDirection(this.forwardVec);
+          this.forwardVec.negate();
+          this.forwardVec.y = 0;
+          if (this.forwardVec.lengthSq() > 0.0001) this.forwardVec.normalize();
+          this.rightVec.crossVectors(this.forwardVec, this.upVec).normalize();
+
+          const moveF = (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) -
+                        (this.keys['KeyS'] || this.keys['ArrowDown'] ? 1 : 0);
+          const moveR = (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0) -
+                        (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0);
+          const moveU = (this.keys['Space'] || this.keys['KeyE'] ? 1 : 0) -
+                        (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.keys['KeyQ'] ? 1 : 0);
+
+          this.freeCamPos.x += (this.forwardVec.x * moveF + this.rightVec.x * moveR) * this.moveSpeed3D * dt;
+          this.freeCamPos.z += (this.forwardVec.z * moveF + this.rightVec.z * moveR) * this.moveSpeed3D * dt;
+          this.freeCamPos.y += moveU * this.moveSpeed3D * 0.7 * dt;
+
+          this.freeCamPos.x = Math.max(-22, Math.min(22, this.freeCamPos.x));
+          this.freeCamPos.y = Math.max(0.4, Math.min(18, this.freeCamPos.y));
+          this.freeCamPos.z = Math.max(-18, Math.min(26, this.freeCamPos.z));
+        }
+
+        const target = this.isRobotView ? 1 : 0;
+        this.camLerp += (target - this.camLerp) * Math.min(1, dt * 7);
+        const cx = this.freeCamPos.x + (this.robotCamPos.x - this.freeCamPos.x) * this.camLerp;
+        const cy = this.freeCamPos.y + (this.robotCamPos.y - this.freeCamPos.y) * this.camLerp;
+        const cz = this.freeCamPos.z + (this.robotCamPos.z - this.freeCamPos.z) * this.camLerp;
+        this.cameraEl.setAttribute('position', { x: cx, y: cy, z: cz });
+
+        this.robotEl.setAttribute('visible', this.camLerp < 0.72);
+
+        this.robotHeadEl.setAttribute('rotation', {
+          x: Math.sin(this.elapsed * 1.4) * 3.5,
+          y: Math.sin(this.elapsed * 0.9) * 5.0,
+          z: 0
+        });
+        this.robotArmsEl.setAttribute('rotation', {
+          x: Math.sin(this.elapsed * 3.6) * 2.0,
+          y: 0,
+          z: 0
+        });
+
+        const bob = Math.sin(time * 0.003) * 0.06;
+        this.goldKeyEl.setAttribute('position', { x: -4.1, y: 1.85 + bob, z: 0.12 });
+
+        this.catTimer += dt;
+        if (this.catTimer >= 0.22) {
+          this.catTimer = 0;
+          this.catFrame = (this.catFrame + 1) % this.catFrames.length;
+          this.catEl.setAttribute('material', 'src', '#' + this.catFrames[this.catFrame]);
+        }
+
+        for (const p of this.platforms) {
+          p.dx = 0;
+          p.dy = 0;
+          if (p.moveAxis === 'x') {
+            const nextX = p.baseX + Math.sin(this.elapsed * p.speed + p.phase) * p.range;
+            p.dx = nextX - p.x;
+            p.x = nextX;
+            p.el.setAttribute('position', { x: p.x, y: p.top - p.height / 2, z: 0 });
+          } else if (p.moveAxis === 'y') {
+            const nextTop = p.baseTop + Math.sin(this.elapsed * p.speed + p.phase) * p.range;
+            p.dy = nextTop - p.top;
+            p.top = nextTop;
+            p.el.setAttribute('position', { x: p.x, y: p.top - p.height / 2, z: 0 });
+          }
+        }
+
+        if (!this.isRobotView || this.paused || this.ended) {
+          this.stopRunAudio();
+          return;
+        }
+
+        if (this.grounded && this.groundPlatform) {
+          this.x += this.groundPlatform.dx || 0;
+          this.bottom += this.groundPlatform.dy || 0;
+        }
+
+        const left = this.keys['ArrowLeft'] || this.keys['KeyA'];
+        const right = this.keys['ArrowRight'] || this.keys['KeyD'];
+        const jump = this.keys['Space'] || this.keys['ArrowUp'] || this.keys['KeyW'];
+
+        if (left) { this.x -= this.speed * dt; this.facing = -1; }
+        if (right) { this.x += this.speed * dt; this.facing = 1; }
+        this.x = Math.max(-5.78, Math.min(5.78, this.x));
+
+        if (jump && this.grounded) {
+          this.vy = this.jumpSpeed;
+          this.grounded = false;
+          this.groundPlatform = null;
+          this.stopRunAudio();
+          this.jumpAudio.currentTime = 0;
+          this.jumpAudio.play().catch(() => {});
+        }
+
+        const previousBottom = this.bottom;
+        this.vy -= this.gravity * dt;
+        this.bottom += this.vy * dt;
+        this.grounded = false;
+        this.groundPlatform = null;
+
+        if (this.vy <= 0) {
+          for (const p of this.platforms) {
+            const overlapsX =
+              this.x + this.playerWidth / 2 > p.x - p.width / 2 &&
+              this.x - this.playerWidth / 2 < p.x + p.width / 2;
+            const prevTop = p.top - (p.dy || 0);
+            if (overlapsX && previousBottom >= prevTop - 0.08 && this.bottom <= p.top) {
+              this.bottom = p.top;
+              this.vy = 0;
+              this.grounded = true;
+              this.groundPlatform = p;
+              break;
+            }
+          }
+        }
+
+        if (this.bottom < -1.0) {
+          this.registerDeath();
+          return;
+        }
+
+        for (const h of this.hazards) {
+          const touchesHazard =
+            this.x + this.playerWidth / 2 > h.x - h.width / 2 &&
+            this.x - this.playerWidth / 2 < h.x + h.width / 2 &&
+            this.bottom < h.bottom + h.height + 0.04 &&
+            this.bottom + this.playerHeight > h.bottom;
+          if (touchesHazard) {
+            this.registerDeath();
+            return;
+          }
+        }
+
+        if (this.keyState !== 'gold') {
+          const goalX = 5.05, goalY = 5.65;
+          const playerCenterY = this.bottom + this.playerHeight / 2;
+          if (Math.abs(this.x - goalX) < .62 &&
+              Math.abs(playerCenterY - goalY) < .78) {
+            this.handleGoalReached();
+            return;
+          }
+        }
+
+        if (!this.grounded) {
+          this.stopRunAudio();
+          this.animTimer = 0;
+          if (this.vy > 0.15) this.setAnimation('jump', 0);
+          else this.setAnimation('fall', 0);
+        } else if (left || right) {
+          if (this.runAudio.paused) {
+            this.runAudio.play().catch(() => {});
+          }
+          this.animTimer += dt;
+          if (this.animTimer >= 0.10) {
+            this.animTimer = 0;
+            this.runFrame = (this.runFrame + 1) % 7;
+          }
+          this.setAnimation('run', this.runFrame);
+        } else {
+          this.stopRunAudio();
+          this.animTimer += dt;
+          if (this.animTimer >= this.animationInterval) {
+            this.animTimer = 0;
+            this.idleFrame = (this.idleFrame + 1) % 8;
+          }
+          this.setAnimation('idle', this.idleFrame);
+        }
+
+        this.updatePlayer();
+      }
+    });
+  </script>
+</body>
+</html>
